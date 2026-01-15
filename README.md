@@ -1,14 +1,15 @@
 # NetBox API Simulator to Ansible Inventory Generator
 
-This Python application reads local JSON files that replicate NetBox API responses and generates Ansible inventory YAML files for deploying test environments.
+This Python application reads local YAML files that replicate NetBox API responses and generates Ansible inventory YAML files for deploying test environments. Uses YAML as infrastructure-as-code format for version control and Git-based workflows.
 
 ## Features
 
-- Reads NetBox-style JSON data from local files
+- Reads NetBox-style YAML data from local files (infrastructure as code)
 - Generates structured Ansible inventory YAML files
 - Supports multiple device roles (web servers, database servers, monitoring)
 - Groups devices by role, site, and logical function
 - Includes device-specific variables for Ansible playbooks
+- YAML format enables easy version control and Git-based infrastructure management
 
 ## Test Environment Overview
 
@@ -25,11 +26,11 @@ The included sample data simulates a test environment with:
 netbox_api_sim/
 ├── netbox_to_ansible.py    # Main Python application
 ├── requirements.txt        # Python dependencies
-├── netbox_data/            # NetBox JSON data files
-│   ├── devices.json
-│   ├── sites.json
-│   ├── ip_addresses.json
-│   └── interfaces.json
+├── netbox_data/            # NetBox YAML data files (infrastructure as code)
+│   ├── devices.yaml
+│   ├── sites.yaml
+│   ├── ip_addresses.yaml
+│   └── interfaces.yaml
 └── ansible_inventory/      # Generated Ansible inventory (created on run)
     └── hosts.yml
 ```
@@ -51,21 +52,21 @@ python netbox_to_ansible.py
 ```
 
 This will:
-- Read JSON files from `netbox_data/` directory
+- Read YAML files from `netbox_data/` directory
 - Generate Ansible inventory in `ansible_inventory/hosts.yml`
 
 ### Custom Directories
 
 Specify custom input and output directories:
 ```bash
-python netbox_to_ansible.py --json-dir /path/to/json/files --output-dir /path/to/output
+python netbox_to_ansible.py --data-dir /path/to/yaml/files --output-dir /path/to/output
 ```
 
-## NetBox JSON File Format
+## NetBox YAML File Format
 
-The application expects the following JSON files in the `netbox_data/` directory:
+The application expects the following YAML files in the `netbox_data/` directory. These files use YAML format to enable infrastructure-as-code practices with Git version control.
 
-### devices.json
+### devices.yaml
 Contains device information with the following structure:
 - `id`: Unique device ID
 - `name`: Device hostname
@@ -75,14 +76,23 @@ Contains device information with the following structure:
 - `status`: Device status
 - `primary_ip4`: Primary IPv4 address
 
-### sites.json
+### sites.yaml
 Contains site/datacenter information.
 
-### ip_addresses.json
+### ip_addresses.yaml
 Contains IP address assignments to devices and interfaces.
 
-### interfaces.json
+### interfaces.yaml
 Contains network interface information for devices.
+
+## Infrastructure as Code
+
+The YAML format enables:
+- **Version Control**: Track infrastructure changes in Git
+- **Code Review**: Review infrastructure changes via pull requests
+- **Collaboration**: Multiple team members can manage infrastructure declaratively
+- **Audit Trail**: Full history of infrastructure changes
+- **Human Readable**: Easier to read and edit than JSON
 
 ## Generated Ansible Inventory Structure
 
@@ -141,9 +151,10 @@ ansible-playbook -i ansible_inventory/hosts.yml configure-db.yml --limit databas
 
 To customize the test environment:
 
-1. Edit the JSON files in `netbox_data/` to add/modify devices
-2. Follow the NetBox API response format
-3. Re-run the application to regenerate the inventory
+1. Edit the YAML files in `netbox_data/` to add/modify devices
+2. Follow the NetBox API response format (in YAML)
+3. Commit changes to Git for version control
+4. Re-run the application to regenerate the inventory
 
 ## Requirements
 

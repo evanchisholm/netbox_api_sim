@@ -1,0 +1,233 @@
+# Firewalld Rules Configuration
+# This file defines firewall rules for each device based on their role and security requirements
+
+# Database Server Rules - Only allow connections from web application servers
+db_master_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "3306/tcp"
+      source: "192.168.10.10/32"  # web-app-01
+      permanent: true
+    - port: "3306/tcp"
+      source: "192.168.10.11/32"  # web-app-02
+      permanent: true
+  rich_rules:
+    - family: ipv4
+      source_address: "192.168.10.21/32"  # db-slave-01 for replication
+      port: "3306"
+      protocol: tcp
+      action: accept
+      permanent: true
+
+db_slave_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "3306/tcp"
+      source: "192.168.10.10/32"  # web-app-01
+      permanent: true
+    - port: "3306/tcp"
+      source: "192.168.10.11/32"  # web-app-02
+      permanent: true
+  rich_rules:
+    - family: ipv4
+      source_address: "192.168.10.20/32"  # db-master-01 for replication
+      port: "3306"
+      protocol: tcp
+      action: accept
+      permanent: true
+
+db_postgres_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "5432/tcp"
+      source: "192.168.20.10/32"  # web-app-03
+      permanent: true
+
+# Web Application Server Rules - Allow HTTP/HTTPS from anywhere, DB access outbound
+web_app_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: http
+      permanent: true
+    - name: https
+      permanent: true
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "3306/tcp"
+      source: "192.168.10.20/32"  # db-master-01
+      permanent: true
+    - port: "3306/tcp"
+      source: "192.168.10.21/32"  # db-slave-01
+      permanent: true
+
+web_app_02:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: http
+      permanent: true
+    - name: https
+      permanent: true
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "3306/tcp"
+      source: "192.168.10.20/32"  # db-master-01
+      permanent: true
+    - port: "3306/tcp"
+      source: "192.168.10.21/32"  # db-slave-01
+      permanent: true
+
+web_app_03:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: http
+      permanent: true
+    - name: https
+      permanent: true
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "5432/tcp"
+      source: "192.168.20.20/32"  # db-postgres-01
+      permanent: true
+
+# Monitoring Server Rules - Allow Zabbix agent connections
+zabbix_server_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: http
+      permanent: true
+    - name: https
+      permanent: true
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "10051/tcp"
+      permanent: true  # Zabbix server port - allow from all agents
+
+zabbix_proxy_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  ports:
+    - port: "10051/tcp"
+      source: "192.168.10.30/32"  # zabbix-server-01
+      permanent: true
+
+# Management Host Rules - Allow SSH from workstations
+mgmt_host_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.50/32"  # workstation-01
+      permanent: true
+    - name: ssh
+      source: "192.168.10.51/32"  # workstation-02
+      permanent: true
+    - name: ssh
+      source: "192.168.20.50/32"  # workstation-03
+      permanent: true
+
+# Workstation Rules - Restrictive rules, only allow SSH to management host
+workstation_01:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  rich_rules:
+    - family: ipv4
+      source_address: "192.168.10.50/32"
+      destination_address: "192.168.10.40/32"
+      port: "22"
+      protocol: tcp
+      action: accept
+      permanent: true
+    - family: ipv4
+      action: reject
+      permanent: true
+      log:
+        prefix: "workstation-01-rejected"
+
+workstation_02:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  rich_rules:
+    - family: ipv4
+      source_address: "192.168.10.51/32"
+      destination_address: "192.168.10.40/32"
+      port: "22"
+      protocol: tcp
+      action: accept
+      permanent: true
+    - family: ipv4
+      action: reject
+      permanent: true
+      log:
+        prefix: "workstation-02-rejected"
+
+workstation_03:
+  zones:
+    - name: public
+      default_zone: true
+  services:
+    - name: ssh
+      source: "192.168.10.40/32"  # Only from management host
+      permanent: true
+  rich_rules:
+    - family: ipv4
+      source_address: "192.168.20.50/32"
+      destination_address: "192.168.10.40/32"
+      port: "22"
+      protocol: tcp
+      action: accept
+      permanent: true
+    - family: ipv4
+      action: reject
+      permanent: true
+      log:
+        prefix: "workstation-03-rejected"

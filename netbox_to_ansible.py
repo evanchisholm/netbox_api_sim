@@ -2,11 +2,11 @@
 """
 NetBox API Simulator to Ansible Inventory Generator
 
-This application reads local JSON files that replicate NetBox API responses
+This application reads local YAML files that replicate NetBox API responses
 and generates Ansible inventory YAML files for deploying test environments.
+Uses YAML as infrastructure-as-code format for version control.
 """
 
-import json
 import os
 import yaml
 from pathlib import Path
@@ -14,10 +14,10 @@ from typing import Dict, List, Any
 
 
 class NetBoxToAnsible:
-    """Converts NetBox JSON data to Ansible inventory format."""
+    """Converts NetBox YAML data to Ansible inventory format."""
     
-    def __init__(self, json_dir: str = "netbox_data", output_dir: str = "ansible_inventory"):
-        self.json_dir = Path(json_dir)
+    def __init__(self, data_dir: str = "netbox_data", output_dir: str = "ansible_inventory"):
+        self.data_dir = Path(data_dir)
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(exist_ok=True)
         
@@ -26,27 +26,40 @@ class NetBoxToAnsible:
         self.sites = []
         self.ip_addresses = []
         self.interfaces = []
+        self.firewall_rules = {}
         
-    def load_json_file(self, filename: str) -> List[Dict[str, Any]]:
-        """Load and parse a JSON file."""
-        filepath = self.json_dir / filename
+    def load_yaml_file(self, filename: str) -> List[Dict[str, Any]]:
+        """Load and parse a YAML file."""
+        filepath = self.data_dir / filename
         if not filepath.exists():
             print(f"Warning: {filepath} not found, skipping...")
             return []
         
         with open(filepath, 'r') as f:
-            return json.load(f)
+            return yaml.safe_load(f) or []
+    
+    def load_yaml_dict(self, filename: str) -> Dict[str, Any]:
+        """Load and parse a YAML file as a dictionary."""
+        filepath = self.data_dir / filename
+        if not filepath.exists():
+            print(f"Warning: {filepath} not found, skipping...")
+            return {}
+        
+        with open(filepath, 'r') as f:
+            return yaml.safe_load(f) or {}
     
     def load_all_data(self):
-        """Load all NetBox JSON data files."""
-        print("Loading NetBox data files...")
-        self.devices = self.load_json_file("devices.json")
-        self.sites = self.load_json_file("sites.json")
-        self.ip_addresses = self.load_json_file("ip_addresses.json")
-        self.interfaces = self.load_json_file("interfaces.json")
+        """Load all NetBox YAML data files."""
+        print("Loading NetBox data files (YAML format)...")
+        self.devices = self.load_yaml_file("devices.yaml")
+        self.sites = self.load_yaml_file("sites.yaml")
+        self.ip_addresses = self.load_yaml_file("ip_addresses.yaml")
+        self.interfaces = self.load_yaml_file("interfaces.yaml")
+        self.firewall_rules = self.load_yaml_dict("firewalld_rules.yaml")
         
         print(f"Loaded {len(self.devices)} devices, {len(self.sites)} sites, "
-              f"{len(self.ip_addresses)} IP addresses, {len(self.interfaces)} interfaces")
+              f"{len(self.ip_addresses)} IP addresses, {len(self.interfaces)} interfaces, "
+              f"{len(self.firewall_rules)} firewall rule sets")
     
     def get_device_ip(self, device_id: int) -> str:
         """Get the primary IP address for a device."""
@@ -117,6 +130,13 @@ class NetBoxToAnsible:
             elif 'zabbix' in device_role.lower() or 'monitoring' in device_role.lower():
                 device_vars['zabbix_port'] = 10051
                 device_vars['zabbix_web_port'] = 80
+            elif 'management' in device_role.lower():
+                device_vars['mgmt_port'] = 22
+            
+            # Add firewall rules if they exist for this device
+            device_name_lower = device_name.replace('-', '_')
+            if device_name_lower in self.firewall_rules:
+                device_vars['firewalld_rules'] = self.firewall_rules[device_name_lower]
             
             # Group by role
             if device_role not in role_groups:
@@ -191,7 +211,7 @@ class NetBoxToAnsible:
         """Main execution method."""
         self.load_all_data()
         if not self.devices:
-            print("Error: No devices found. Please ensure devices.json exists.")
+            print("Error: No devices found. Please ensure devices.yaml exists.")
             return
         
         self.generate_inventory()
@@ -203,12 +223,12 @@ def main():
     import argparse
     
     parser = argparse.ArgumentParser(
-        description='Convert NetBox JSON data to Ansible inventory'
+        description='Convert NetBox YAML data to Ansible inventory'
     )
     parser.add_argument(
-        '--json-dir',
+        '--data-dir',
         default='netbox_data',
-        help='Directory containing NetBox JSON files (default: netbox_data)'
+        help='Directory containing NetBox YAML files (default: netbox_data)'
     )
     parser.add_argument(
         '--output-dir',
@@ -218,7 +238,7 @@ def main():
     
     args = parser.parse_args()
     
-    converter = NetBoxToAnsible(json_dir=args.json_dir, output_dir=args.output_dir)
+    converter = NetBoxToAnsible(data_dir=args.data_dir, output_dir=args.output_dir)
     converter.run()
 
 

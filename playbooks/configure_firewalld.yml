@@ -1,0 +1,124 @@
+---
+# Ansible Playbook: Configure Firewalld Rules
+# This playbook reads firewall rules from inventory host_vars and applies them
+# to each host based on their role and security requirements.
+
+- name: Configure Firewalld on All Hosts
+  hosts: all
+  become: true
+  gather_facts: true
+  
+  vars:
+    default_zone: public
+  
+  tasks:
+    - name: Check if firewalld is installed
+      package:
+        name: firewalld
+        state: present
+      when: ansible_os_family == "RedHat"
+    
+    - name: Start and enable firewalld service
+      systemd:
+        name: firewalld
+        state: started
+        enabled: yes
+      when: ansible_os_family == "RedHat"
+    
+    - name: Check if firewalld_rules are defined
+      set_fact:
+        has_firewall_rules: "{{ firewalld_rules is defined }}"
+        firewall_zone: "{{ (firewalld_rules.zones | default([]) | selectattr('default_zone', 'equalto', true) | map(attribute='name') | first) | default(default_zone) if (firewalld_rules is defined and firewalld_rules.zones is defined) else default_zone }}"
+      when: firewalld_rules is defined
+    
+    - name: Set default zone when no rules defined
+      set_fact:
+        has_firewall_rules: false
+        firewall_zone: "{{ default_zone }}"
+      when: firewalld_rules is not defined
+    
+    - name: Configure firewall zones
+      firewalld:
+        zone: "{{ item.name }}"
+        state: present
+        permanent: true
+        immediate: true
+      loop: "{{ firewalld_rules.zones | default([]) }}"
+      when: has_firewall_rules and firewalld_rules.zones is defined
+      loop_control:
+        label: "{{ item.name }}"
+    
+    - name: Set default zone
+      firewalld:
+        zone: "{{ firewall_zone }}"
+        state: enabled
+        permanent: true
+        immediate: true
+      when: has_firewall_rules
+    
+    - name: Configure firewall services
+      firewalld:
+        zone: "{{ firewall_zone }}"
+        service: "{{ item.name }}"
+        source: "{{ item.source | default('') }}"
+        permanent: "{{ item.permanent | default(true) }}"
+        immediate: true
+        state: enabled
+      loop: "{{ firewalld_rules.services | default([]) }}"
+      when: has_firewall_rules and firewalld_rules.services is defined
+      loop_control:
+        label: "{{ item.name }}{% if item.source is defined %} from {{ item.source }}{% endif %}"
+    
+    - name: Configure firewall ports
+      firewalld:
+        zone: "{{ firewall_zone }}"
+        port: "{{ item.port }}"
+        source: "{{ item.source | default('') }}"
+        permanent: "{{ item.permanent | default(true) }}"
+        immediate: true
+        state: enabled
+      loop: "{{ firewalld_rules.ports | default([]) }}"
+      when: has_firewall_rules and firewalld_rules.ports is defined
+      loop_control:
+        label: "{{ item.port }}{% if item.source is defined %} from {{ item.source }}{% endif %}"
+    
+    - name: Configure firewall rich rules
+      firewalld:
+        zone: "{{ firewall_zone }}"
+        rich_rule: >-
+          rule family="{{ item.family | default('ipv4') }}"
+          {% if item.source_address is defined %}source address="{{ item.source_address }}"{% endif %}
+          {% if item.destination_address is defined %}destination address="{{ item.destination_address }}"{% endif %}
+          {% if item.port is defined %}port port="{{ item.port }}" protocol="{{ item.protocol | default('tcp') }}"{% endif %}
+          {% if item.service is defined %}service name="{{ item.service }}"{% endif %}
+          {% if item.log is defined %}log{% if item.log.prefix is defined %} prefix="{{ item.log.prefix }}"{% endif %}{% endif %}
+          {% if item.action is defined %}{{ item.action }}{% else %}accept{% endif %}
+        permanent: "{{ item.permanent | default(true) }}"
+        immediate: true
+        state: enabled
+      loop: "{{ firewalld_rules.rich_rules | default([]) }}"
+      when: has_firewall_rules and firewalld_rules.rich_rules is defined
+      loop_control:
+        label: "{{ item.action | default('accept') }} rule{% if item.source_address is defined %} from {{ item.source_address }}{% endif %}"
+    
+    - name: Reload firewalld to apply all changes
+      systemd:
+        name: firewalld
+        state: reloaded
+      when: has_firewall_rules
+    
+    - name: Display current firewall status
+      command: firewall-cmd --list-all
+      register: firewall_status
+      changed_when: false
+      when: has_firewall_rules
+    
+    - name: Show firewall configuration summary
+      debug:
+        msg:
+          - "Host: {{ inventory_hostname }}"
+          - "Firewall zone: {{ firewall_zone }}"
+          - "Services: {{ firewalld_rules.services | default([]) | map(attribute='name') | list | join(', ') if firewalld_rules.services is defined else 'none' }}"
+          - "Ports: {{ firewalld_rules.ports | default([]) | map(attribute='port') | list | join(', ') if firewalld_rules.ports is defined else 'none' }}"
+          - "Rich rules: {{ firewalld_rules.rich_rules | default([]) | length if firewalld_rules.rich_rules is defined else 0 }}"
+      when: has_firewall_rules

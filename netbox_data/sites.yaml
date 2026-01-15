@@ -1,0 +1,22 @@
+- id: 1
+  name: datacenter-01
+  slug: dc-01
+  status:
+    value: active
+    label: Active
+  region:
+    id: 1
+    name: US-East
+    slug: us-east
+  description: Primary datacenter for production workloads
+- id: 2
+  name: datacenter-02
+  slug: dc-02
+  status:
+    value: active
+    label: Active
+  region:
+    id: 2
+    name: US-West
+    slug: us-west
+  description: Secondary datacenter for disaster recovery
