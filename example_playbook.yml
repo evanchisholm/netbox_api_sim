@@ -1,0 +1,106 @@
+---
+# Example Ansible Playbook for Test Environment Deployment
+# This demonstrates how to use the generated inventory
+
+- name: Deploy Test Environment
+  hosts: all
+  become: yes
+  gather_facts: yes
+  
+  tasks:
+    - name: Display device information
+      debug:
+        msg: "Deploying to {{ inventory_hostname }} ({{ ansible_host }}) - Role: {{ role }}, Site: {{ site }}"
+
+- name: Configure Application Servers
+  hosts: application_servers
+  become: yes
+  
+  tasks:
+    - name: Install web server packages
+      package:
+        name:
+          - nginx
+          - python3
+        state: present
+    
+    - name: Configure web server
+      template:
+        src: nginx.conf.j2
+        dest: /etc/nginx/nginx.conf
+      notify: restart nginx
+    
+    - name: Start and enable nginx
+      systemd:
+        name: nginx
+        state: started
+        enabled: yes
+  
+  handlers:
+    - name: restart nginx
+      systemd:
+        name: nginx
+        state: restarted
+
+- name: Configure Database Servers
+  hosts: database_servers
+  become: yes
+  
+  tasks:
+    - name: Install database server
+      package:
+        name: "{{ 'mysql-server' if db_type == 'mysql' else 'postgresql-server' }}"
+        state: present
+    
+    - name: Configure database
+      template:
+        src: "{{ db_type }}.conf.j2"
+        dest: "/etc/{{ db_type }}/{{ db_type }}.conf"
+      notify: restart database
+    
+    - name: Start and enable database
+      systemd:
+        name: "{{ 'mysql' if db_type == 'mysql' else 'postgresql' }}"
+        state: started
+        enabled: yes
+  
+  handlers:
+    - name: restart database
+      systemd:
+        name: "{{ 'mysql' if db_type == 'mysql' else 'postgresql' }}"
+        state: restarted
+
+- name: Configure Monitoring Servers
+  hosts: monitoring_servers
+  become: yes
+  
+  tasks:
+    - name: Install Zabbix components
+      package:
+        name:
+          - zabbix-server-mysql
+          - zabbix-web-mysql
+          - zabbix-agent
+        state: present
+    
+    - name: Configure Zabbix
+      template:
+        src: zabbix.conf.j2
+        dest: /etc/zabbix/zabbix_server.conf
+      notify: restart zabbix-server
+    
+    - name: Start and enable Zabbix services
+      systemd:
+        name: "{{ item }}"
+        state: started
+        enabled: yes
+      loop:
+        - zabbix-server
+        - zabbix-agent
+        - apache2
+  
+  handlers:
+    - name: restart zabbix-server
+      systemd:
+        name: zabbix-server
+        state: restarted
